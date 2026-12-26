@@ -1230,6 +1230,7 @@ const dict = {
   // 按行折叠的溢出提示：卡片正文行预算（capLines）、终端卡多行命令折叠
   // （foldTerminalCommand）、分屏 diff 隐藏行（SplitDiffView）。按字符折叠
   // 的行内标记见 long-line-folded。
+  'lines-folded-above': { zh: '… 上方省略 {{n}} 行', en: '… {{n}} lines above' },
   'lines-folded-expand': { zh: '… +{{n}} 行（{{key}} 展开）', en: '… +{{n}} lines ({{key}} to expand)' },
   // 工具卡折叠量（行/字符）与展开态的「只是预览」说明。
   'tool-card-lines-unit': { zh: '{{n}} 行', en: '{{n}} lines' },

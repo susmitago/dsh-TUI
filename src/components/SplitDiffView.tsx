@@ -555,6 +555,40 @@ function PaneLine({
   )
 }
 
+type BodyRow = DiffRow | { readonly separator: string }
+
+/** Unchanged rows kept above the first change when the folded preview starts there. */
+const FOLD_CONTEXT_ROWS = 3
+
+const isChangedRow = (row: BodyRow): boolean => !('separator' in row) && row.kind !== 'context'
+
+/** Rows the folded preview paints, and how many it leaves out on each side.
+ *  It starts at the top unless that shows no change at all (a whole-file
+ *  old/new image edited far down): then it starts just above the first change,
+ *  keeping that file's path row and spending one budget row on the hint for
+ *  what is above, so the card height stays the same. */
+function foldRows(rows: readonly BodyRow[], maxRows: number): {
+  readonly visible: readonly BodyRow[]
+  readonly above: number
+  readonly below: number
+} {
+  const firstChange = rows.findIndex(isChangedRow)
+  if (firstChange < maxRows || maxRows < 3) {
+    return { visible: rows.slice(0, maxRows), above: 0, below: rows.length - maxRows }
+  }
+  let header = firstChange
+  while (header >= 0 && !('separator' in rows[header]!)) header -= 1
+  const budget = maxRows - 1 - (header >= 0 ? 1 : 0)
+  const start = Math.max(
+    header + 1,
+    Math.min(firstChange - Math.min(FOLD_CONTEXT_ROWS, budget - 1), rows.length - budget),
+  )
+  const body = rows.slice(start, start + budget)
+  const visible = header >= 0 ? [rows[header]!, ...body] : body
+  const below = rows.length - start - body.length
+  return { visible, above: rows.length - visible.length - below, below }
+}
+
 export function SplitDiffView({
   diffs,
   width,
@@ -599,7 +633,7 @@ export function SplitDiffView({
 
   // Alignment is text-only and capped BEFORE styling: the highlighter and
   // word-diff work lands only on the visible slice (issue #250, P2-8).
-  const rows: (DiffRow | { readonly separator: string })[] = []
+  const rows: BodyRow[] = []
   /** Patch files: their side texts (syntax lookup) and number gutter width. */
   const patchFiles = new Map<number, { readonly old: string; readonly next: string; readonly lineNoWidth: number }>()
   let prevPath: string | undefined
@@ -637,8 +671,7 @@ export function SplitDiffView({
 
   const totalRows = rows.length
   const capped = verbose || totalRows <= maxRows || totalRows - maxRows === 1
-  const visible = capped ? rows : rows.slice(0, maxRows)
-  const hidden = totalRows - visible.length
+  const { visible, above, below } = capped ? { visible: rows, above: 0, below: 0 } : foldRows(rows, maxRows)
   // Smooth reveal reads happen during render (the owning card subscribes to
   // the scheduler's version, so its re-render drives this view too).
   const revealedRows = reveal !== undefined
@@ -747,6 +780,9 @@ export function SplitDiffView({
 
   return (
     <Box flexDirection="column" width={blockWidth}>
+      {above > 0 && (
+        <Text dimColor>{t('lines-folded-above', { n: above })}</Text>
+      )}
       {paint.map((plan, index) => {
         if ('separator' in plan) {
           return (
@@ -769,8 +805,8 @@ export function SplitDiffView({
           </Box>
         ))
       })}
-      {hidden > 0 && (
-        <Text dimColor>{t('lines-folded-expand', { n: hidden, key: primaryComboString('transcript') })}</Text>
+      {below > 0 && (
+        <Text dimColor>{t('lines-folded-expand', { n: below, key: primaryComboString('transcript') })}</Text>
       )}
       {clippedChars > 0 && (
         <Text dimColor>{t('tool-card-lines-hidden', { parts: t('tool-card-chars-unit', { n: clippedChars }), key: primaryComboString('transcript') })}</Text>

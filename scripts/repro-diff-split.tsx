@@ -299,6 +299,28 @@ for (const cols of [70, 120]) for (const layout of ['auto', 'split']) for (const
   check('one-sided expanded wrap preserves Unicode and tail', expanded.includes('👨‍👩‍👧e\u0301') && expanded.includes('FULL_WIDTH_UNICODE') && !expanded.includes('│'))
 }
 
+// ---- 折叠预览必须露出改动（#2277）：整文件 old/new 且改动在预览行数之后
+{
+  const file = (changed) => Array.from({ length: 19 }, (_, i) => i === 13 ? changed : `line ${i + 1}`).join('\n')
+  const lateTool = diffTool(file('apple'), file('orange'), '/tmp/fruit.txt')
+  const { lines, screen } = await renderAt(120, lateTool, 'split')
+  const s = screen()
+  const pairRow = lines.findIndex(line => line.includes('apple') && line.includes('orange'))
+  check('折叠双栏：预览露出靠后的改动', pairRow >= 0, s)
+  check('折叠双栏：改动上方保留 3 行上下文', lines[pairRow - 3]?.includes('line 11') === true, s)
+  const above = Number(/… (\d+) lines above/.exec(s)?.[1])
+  const below = Number(/… \+(\d+) lines/.exec(s)?.[1] ?? 0)
+  const shown = lines.filter(line => line.includes('│')).length
+  check('折叠双栏：上下省略行数与可见行数合计为全部行', above + shown + below === 19, `${above}+${shown}+${below}`)
+
+  const headTool = diffTool(`apple\n${file('x')}`, `orange\n${file('x')}`, '/tmp/fruit.txt')
+  const head = (await renderAt(120, headTool, 'split')).screen()
+  check('折叠双栏：改动在开头时仍从首行开始', head.includes('orange') && head.includes('line 1 ') && !head.includes('lines above'), head)
+
+  const expanded = (await renderAt(120, lateTool, 'split', 'none', { verbose: true })).screen()
+  check('展开双栏：保留全部原始上下文', expanded.includes('line 1 ') && expanded.includes('line 19') && !expanded.includes('lines above'), expanded)
+}
+
 // Both states of one 200-char change pair: expanded, both tails are
 // readable and still separated by │ on one visual row; collapsed, the tail
 // stays clipped but the card says how much it clipped.
